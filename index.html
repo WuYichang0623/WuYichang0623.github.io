@@ -6,6 +6,7 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#000000">
 <title>视频</title>
+<link rel="preload" as="image" href="assets/bg1.jpg">
 <style>
   *{box-sizing:border-box;margin:0;padding:0;}
   html,body{
@@ -21,8 +22,8 @@
     animation:shuffle 21s infinite;
   }
   .bg .b1{background-image:url("assets/bg1.jpg");animation-delay:0s;}
-  .bg .b2{background-image:url("assets/bg3.jpg");animation-delay:7s;}
-  .bg .b3{background-image:url("assets/bg2.jpg");animation-delay:14s;}
+  .bg .b2{animation-delay:7s;}
+  .bg .b3{animation-delay:14s;}
   @keyframes shuffle{
     0%{opacity:0;}
     2%{opacity:1;}
@@ -121,6 +122,7 @@
   .vline1{font-size:13px;color:#f2f1f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .vline2{font-size:11.5px;color:#9c9aad;margin-top:1px;}
   .vtimes{font-size:12px;color:#ffb0c0;white-space:nowrap;font-weight:600;}
+
 </style>
 </head>
 <body>
@@ -129,7 +131,7 @@
 
 <div class="stage">
   <div class="frame">
-    <video id="video" src="assets/video.mp4" poster="assets/poster.jpg" playsinline webkit-playsinline x5-playsinline controls preload="metadata"></video>
+    <video id="video" src="assets/video.mp4" poster="assets/poster.jpg" playsinline webkit-playsinline x5-playsinline controls preload="none"></video>
   </div>
 </div>
 
@@ -409,7 +411,22 @@
     letter.classList.add('in');
   }
 
-  if (isOwner) { showStats(); } else { track(); }
+  if (isOwner) { showStats(); } else {
+    var later = function () { setTimeout(track, 1200); };
+    if (document.readyState === 'complete') later();
+    else window.addEventListener('load', later);
+  }
+
+  function loadRestBackgrounds() {
+    var b2 = document.querySelector('.bg .b2');
+    var b3 = document.querySelector('.bg .b3');
+    if (b2) b2.style.backgroundImage = 'url("assets/bg3.jpg")';
+    setTimeout(function () {
+      if (b3) b3.style.backgroundImage = 'url("assets/bg2.jpg")';
+    }, 1500);
+  }
+  if (document.readyState === 'complete') loadRestBackgrounds();
+  else window.addEventListener('load', loadRestBackgrounds);
 })();
 </script>
 </body>
