@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#000000">
+<title>视频</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{
+    width:100%;height:100%;background:#000;overflow:hidden;
+    -webkit-tap-highlight-color:transparent;
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  .stage{
+    position:fixed;inset:0;
+    display:flex;align-items:center;justify-content:center;
+    background:#000;
+  }
+  
+  .frame{
+    position:relative;height:100%;aspect-ratio:9/16;max-width:100vw;
+    background:#000;overflow:hidden;
+  }
+  .frame video{
+    position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+    background:#000;display:none;
+  }
+  .frame.has-video video{display:block;}
+  .frame.has-video .cover{display:none;}
+
+  .cover{
+    position:absolute;inset:0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:
+      radial-gradient(90% 70% at 50% 30%,rgba(96,78,255,.28) 0%,rgba(96,78,255,0) 70%),
+      radial-gradient(90% 70% at 50% 90%,rgba(255,92,122,.18) 0%,rgba(255,92,122,0) 70%),
+      #0a0a12;
+  }
+  .play{
+    width:84px;height:84px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.4);
+    background:rgba(255,255,255,.14);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    display:grid;place-items:center;cursor:pointer;
+    transition:transform .25s cubic-bezier(.34,1.56,.64,1),background .25s;
+  }
+  .play svg{margin-left:5px;}
+  .play:hover{transform:scale(1.08);background:rgba(255,255,255,.24);}
+  .play:active{transform:scale(.95);}
+  .hint{
+    position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));
+    font-size:12px;color:rgba(255,255,255,.45);letter-spacing:1px;text-align:center;
+    padding:0 20px;
+  }
+  .toast{
+    position:fixed;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));
+    transform:translate(-50%,16px);
+    background:rgba(28,26,42,.92);color:#fff;font-size:13px;
+    padding:10px 18px;border-radius:999px;white-space:nowrap;
+    border:1px solid rgba(255,255,255,.14);
+    opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;z-index:9;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0);}
+
+  .stats{
+    position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));
+    z-index:20;display:none;
+    background:rgba(18,16,28,.94);
+    border:1px solid rgba(255,255,255,.14);
+    border-radius:18px;padding:16px 16px 14px;
+    color:#f2f1f7;font-size:13px;line-height:1.7;
+    box-shadow:0 18px 50px rgba(0,0,0,.55);
+    max-height:78vh;overflow:auto;
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  }
+  .stats.show{display:block;}
+  .stats-head{
+    display:flex;align-items:center;justify-content:space-between;
+    font-size:14px;font-weight:600;letter-spacing:.5px;margin-bottom:10px;
+  }
+  .stats-close{
+    width:26px;height:26px;border-radius:50%;border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.08);color:#fff;font-size:15px;line-height:1;
+    cursor:pointer;display:grid;place-items:center;
+  }
+  .stats-nums{display:flex;gap:10px;margin-bottom:12px;}
+  .num-box{
+    flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);
+    border-radius:12px;padding:10px 12px;
+  }
+  .num-box b{display:block;font-size:24px;font-weight:700;letter-spacing:.5px;}
+  .num-box span{font-size:12px;color:#9c9aad;}
+  .stats-sec{font-size:12px;color:#9c9aad;margin:12px 0 6px;letter-spacing:.5px;}
+  .bar-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+  .bar-name{width:52px;flex:0 0 auto;font-size:12.5px;color:#dedce8;}
+  .bar-track{flex:1;height:8px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;}
+  .bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#7b6bff,#ff5c7a);}
+  .bar-val{width:26px;text-align:right;font-size:12.5px;color:#fff;font-variant-numeric:tabular-nums;}
+  .stats-tip{font-size:11px;color:#77758a;margin-top:10px;line-height:1.6;}
+  .stats-empty{font-size:12px;color:#77758a;}
+
+  .vrow{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px dashed rgba(255,255,255,.08);}
+  .vrow:last-child{border-bottom:none;}
+  .vdot{
+    width:32px;height:32px;border-radius:50%;flex:0 0 auto;
+    background:linear-gradient(135deg,#7b6bff,#ff5c7a);
+    display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;
+  }
+  .vmain{flex:1;min-width:0;}
+  .vline1{font-size:13px;color:#f2f1f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .vline2{font-size:11.5px;color:#9c9aad;margin-top:1px;}
+  .vtimes{font-size:12px;color:#ffb0c0;white-space:nowrap;font-weight:600;}
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="frame" id="frame">
+    <video id="video" playsinline webkit-playsinline x5-playsinline controls preload="metadata"></video>
+    <div class="cover" id="cover">
+      <button class="play" id="playBtn" aria-label="播放视频">
+        <svg width="30" height="34" viewBox="0 0 28 32" fill="none">
+          <path d="M26.2 13.4C28.4 14.7 28.4 17.9 26.2 19.2L4.4 31.6C2.2 32.9 -0.6 31.3 -0.6 28.7L-0.6 3.9C-0.6 1.3 2.2 -0.3 4.4 1L26.2 13.4Z" fill="#fff"/>
+        </svg>
+      </button>
+      <div class="hint">视频还没放进来</div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<div class="stats" id="stats">
+  <div class="stats-head">
+    <span>访问统计 · 仅自己可见</span>
+    <button class="stats-close" id="statsClose" aria-label="关闭">×</button>
+  </div>
+  <div class="stats-nums">
+    <div class="num-box"><b id="stTotal">–</b><span>总浏览次数</span></div>
+    <div class="num-box"><b id="stToday">–</b><span>今日次数</span></div>
+  </div>
+  <div class="stats-sec">设备</div>
+  <div id="stDevice"><div class="stats-empty">加载中…</div></div>
+  <div class="stats-sec">地区（按 IP 归属省份估算）</div>
+  <div id="stRegion"><div class="stats-empty">加载中…</div></div>
+  <div class="stats-sec">访客记录（同一台设备自动合并）</div>
+  <div id="stVisitors"><div class="stats-empty">加载中…</div></div>
+  <div class="stats-tip">统计不含你自己这次打开；同一人多次打开会重复计次。记录里只有匿名编号、时间、地区和设备，不含任何身份信息。</div>
+</div>
+
+<script>
+(function () {
+  
+  var NS = 'vhome-7k2m9x4q';        // 计数命名空间
+  var SECRET = 'q8z3v1n6';          // 统计面板口令：链接后加 ?s=口令 打开
+  var API = 'https://abacus.jasoncameron.dev';
+  var LOG = 'https://textdb.dev/api/data/vhome_visits_7k2m9x4q'; // 访客记录存储
+  var MAX_LOG = 300;                // 最多保留最近 300 条访问记录
+
+  var frame = document.getElementById('frame');
+  var video = document.getElementById('video');
+  var playBtn = document.getElementById('playBtn');
+  var toast = document.getElementById('toast');
+  var timer = null;
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(timer);
+    timer = setTimeout(function () { toast.classList.remove('show'); }, 2000);
+  }
+
+  playBtn.addEventListener('click', function () {
+    if (frame.classList.contains('has-video') && video.currentSrc) {
+      video.play();
+    } else {
+      showToast('视频还没放进来');
+    }
+  });
+
+  var m = location.search.match(/[?&]s=([^&]+)/);
+  var isOwner = !!(m && m[1] === SECRET);
+
+  function hit(key) {
+    return fetch(API + '/hit/' + NS + '/' + encodeURIComponent(key), { mode: 'cors' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+  function getVal(key) {
+    return fetch(API + '/get/' + NS + '/' + encodeURIComponent(key), { mode: 'cors' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && typeof j.value === 'number' ? j.value : 0; })
+      .catch(function () { return 0; });
+  }
+  function todayStr() {
+    return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  function deviceType() {
+    var ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+    if (/Android/i.test(ua)) return 'android';
+    if (/Windows|Macintosh|Linux/i.test(ua)) return 'pc';
+    return 'other';
+  }
+
+  function getVid() {
+    try {
+      var v = localStorage.getItem('vh_vid');
+      if (!v) {
+        v = (Math.random().toString(36) + '000000').slice(2, 8);
+        localStorage.setItem('vh_vid', v);
+      }
+      return v;
+    } catch (e) { return 'anon'; }
+  }
+  function deviceLabel() {
+    var ua = navigator.userAgent || '';
+    if (/iPhone/i.test(ua)) return 'iPhone';
+    if (/iPad/i.test(ua)) return 'iPad';
+    if (/Android/i.test(ua)) return 'Android';
+    if (/Windows/i.test(ua)) return '电脑';
+    if (/Macintosh/i.test(ua)) return 'Mac';
+    return '其他';
+  }
+  
+  var CITIES = {
+    'Guangzhou':'广州','Shenzhen':'深圳','Dongguan':'东莞','Foshan':'佛山','Zhuhai':'珠海',
+    'Zhongshan':'中山','Huizhou':'惠州','Jiangmen':'江门','Zhaoqing':'肇庆','Shantou':'汕头',
+    'Beijing':'北京','Shanghai':'上海','Tianjin':'天津','Chongqing':'重庆','Hangzhou':'杭州',
+    'Ningbo':'宁波','Wenzhou':'温州','Nanjing':'南京','Suzhou':'苏州','Wuxi':'无锡',
+    'Wuhan':'武汉','Changsha':'长沙','Chengdu':'成都','Xian':'西安',"Xi'an":'西安',
+    'Xiamen':'厦门','Fuzhou':'福州','Quanzhou':'泉州','Qingdao':'青岛','Jinan':'济南',
+    'Zhengzhou':'郑州','Hefei':'合肥','Shijiazhuang':'石家庄','Shenyang':'沈阳','Dalian':'大连',
+    'Harbin':'哈尔滨','Changchun':'长春','Kunming':'昆明','Guiyang':'贵阳','Nanning':'南宁',
+    'Haikou':'海口','Taiyuan':'太原','Nanchang':'南昌','Lanzhou':'兰州','Urumqi':'乌鲁木齐',
+    'Hohhot':'呼和浩特','Yinchuan':'银川','Xining':'西宁','Lhasa':'拉萨'
+  };
+  function cityZh(c) {
+    if (!c) return '';
+    return CITIES[c] || c;
+  }
+
+  function logVisit(rec) {
+    fetch(LOG)
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (txt) {
+        var arr = [];
+        try { arr = JSON.parse(txt); if (!Array.isArray(arr)) arr = []; } catch (e) { arr = []; }
+        arr.push(rec);
+        if (arr.length > MAX_LOG) arr = arr.slice(arr.length - MAX_LOG);
+        return fetch(LOG, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify(arr)
+        });
+      })
+      .catch(function () {});
+  }
+
+  function track() {
+    hit('views');
+    hit('day-' + todayStr());
+    hit('dv-' + deviceType());
+
+    var base = { v: getVid(), t: Date.now(), d: deviceLabel(), c: '', p: '' };
+    var logged = false;
+    function logOnce(extra) {
+      if (logged) return;
+      logged = true;
+      var rec = { v: base.v, t: base.t, d: base.d, c: extra.c || '', p: extra.p || '' };
+      logVisit(rec);
+    }
+
+    var controller = ('AbortController' in window) ? new AbortController() : null;
+    var t = setTimeout(function () { if (controller) controller.abort(); }, 6000);
+    fetch('https://ipwho.is/', controller ? { signal: controller.signal } : {})
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        clearTimeout(t);
+        if (j && j.success) {
+          var regionCode = '', regionName = '';
+          if (j.country_code === 'CN' && j.region_code) {
+            regionCode = String(j.region_code).toUpperCase();
+            hit('r-' + regionCode);
+            regionName = regionMap[regionCode] || j.region || '';
+          } else {
+            hit('r-OS'); // 海外
+            regionName = j.country || '海外';
+          }
+          logOnce({ c: cityZh(j.city), p: regionName });
+        } else {
+          hit('r-NA');
+          logOnce({});
+        }
+      })
+      .catch(function () { clearTimeout(t); hit('r-NA'); logOnce({}); });
+  }
+
+  var REGIONS = [
+    ['BJ','北京'],['TJ','天津'],['HE','河北'],['SX','山西'],['NM','内蒙古'],
+    ['LN','辽宁'],['JL','吉林'],['HL','黑龙江'],['SH','上海'],['JS','江苏'],
+    ['ZJ','浙江'],['AH','安徽'],['FJ','福建'],['JX','江西'],['SD','山东'],
+    ['HA','河南'],['HB','湖北'],['HN','湖南'],['GD','广东'],['GX','广西'],
+    ['HI','海南'],['CQ','重庆'],['SC','四川'],['GZ','贵州'],['YN','云南'],
+    ['XZ','西藏'],['SN','陕西'],['GS','甘肃'],['QH','青海'],['NX','宁夏'],
+    ['XJ','新疆'],['TW','台湾'],['HK','香港'],['MO','澳门'],
+    ['OS','海外'],['NA','未知']
+  ];
+  var DEVICES = [['ios','iPhone'],['android','Android'],['pc','电脑'],['other','其他']];
+  var regionMap = {};
+  REGIONS.forEach(function (r) { regionMap[r[0]] = r[1]; });
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+  function timeText(ts) {
+    var d = new Date(ts), now = new Date();
+    var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    if (d.toDateString() === now.toDateString()) return '今天 ' + hm;
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
+  }
+  function loadVisitors() {
+    var el = document.getElementById('stVisitors');
+    fetch(LOG)
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (txt) {
+        var arr = [];
+        try { arr = JSON.parse(txt); if (!Array.isArray(arr)) arr = []; } catch (e) { arr = []; }
+        if (!arr.length) { el.innerHTML = '<div class="stats-empty">还没有访客记录</div>'; return; }
+        var map = {}, order = [];
+        arr.forEach(function (r) {
+          if (!r || !r.v) return;
+          var o = map[r.v];
+          if (!o) { o = map[r.v] = { v: r.v, n: 0, last: 0, d: '', c: '', p: '' }; order.push(r.v); }
+          o.n++;
+          if (r.t > o.last) {
+            o.last = r.t;
+            o.d = r.d || o.d; o.c = r.c || o.c; o.p = r.p || o.p;
+          }
+        });
+        order.sort(function (a, b) { return map[b].last - map[a].last; });
+        var html = '';
+        order.slice(0, 30).forEach(function (id) {
+          var o = map[id];
+          var loc = [o.p, o.c].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' · ');
+          html += '<div class="vrow">' +
+            '<div class="vdot">' + esc(String(id).slice(0, 2).toUpperCase()) + '</div>' +
+            '<div class="vmain"><div class="vline1">访客 #' + esc(id) + ' · ' + esc(o.d || '未知设备') + '</div>' +
+            '<div class="vline2">' + esc(loc || '地区未知') + ' · 最近 ' + esc(timeText(o.last)) + '</div></div>' +
+            '<div class="vtimes">' + o.n + ' 次</div></div>';
+        });
+        if (order.length > 30) {
+          html += '<div class="stats-empty" style="margin-top:6px">还有 ' + (order.length - 30) + ' 位访客未显示</div>';
+        }
+        el.innerHTML = html;
+      })
+      .catch(function () { el.innerHTML = '<div class="stats-empty">访客记录加载失败</div>'; });
+  }
+
+  function renderBars(el, rows) {
+    var total = 0;
+    rows.forEach(function (r) { total += r[1]; });
+    if (!total) { el.innerHTML = '<div class="stats-empty">暂无数据</div>'; return; }
+    rows.sort(function (a, b) { return b[1] - a[1]; });
+    var html = '';
+    rows.forEach(function (r) {
+      if (!r[1]) return;
+      var pct = Math.max(4, Math.round(r[1] / total * 100));
+      html += '<div class="bar-row"><div class="bar-name">' + r[0] + '</div>' +
+              '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div>' +
+              '<div class="bar-val">' + r[1] + '</div></div>';
+    });
+    el.innerHTML = html;
+  }
+
+  function showStats() {
+    var box = document.getElementById('stats');
+    box.classList.add('show');
+    document.getElementById('statsClose').addEventListener('click', function () {
+      box.classList.remove('show');
+    });
+
+    getVal('views').then(function (v) { document.getElementById('stTotal').textContent = v; });
+    getVal('day-' + todayStr()).then(function (v) { document.getElementById('stToday').textContent = v; });
+
+    function loadList(keys, cb) {
+      var out = [], i = 0;
+      function next() {
+        var batch = keys.slice(i, i + 5);
+        if (!batch.length) return cb(out);
+        i += 5;
+        Promise.all(batch.map(getVal)).then(function (vals) {
+          batch.forEach(function (k, idx) { out.push([k, vals[idx]]); });
+          next();
+        });
+      }
+      next();
+    }
+
+    loadList(DEVICES.map(function (d) { return 'dv-' + d[0]; }), function (vals) {
+      renderBars(document.getElementById('stDevice'), vals.map(function (v, idx) {
+        return [DEVICES[idx][1], v[1]];
+      }));
+    });
+
+    loadList(REGIONS.map(function (r) { return 'r-' + r[0]; }), function (vals) {
+      renderBars(document.getElementById('stRegion'), vals.map(function (v, idx) {
+        return [regionMap[REGIONS[idx][0]], v[1]];
+      }));
+    });
+
+    loadVisitors();
+  }
+
+  if (isOwner) { showStats(); } else { track(); }
+})();
+</script>
+</body>
+</html>
