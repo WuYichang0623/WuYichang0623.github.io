@@ -450,10 +450,17 @@
     letter.classList.add('in');
   }
 
-  if (isOwner) { showStats(); } else {
-    var later = function () { setTimeout(track, 1200); };
-    if (document.readyState === 'complete') later();
-    else window.addEventListener('load', later);
+  if (isOwner) {
+    try { localStorage.setItem('vh_owner', '1'); } catch (e) {}
+    showStats();
+  } else {
+    var isMe = false;
+    try { isMe = localStorage.getItem('vh_owner') === '1'; } catch (e) {}
+    if (!isMe) {
+      var later = function () { setTimeout(track, 1200); };
+      if (document.readyState === 'complete') later();
+      else window.addEventListener('load', later);
+    }
   }
 })();
 </script>
